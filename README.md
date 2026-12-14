@@ -28,7 +28,7 @@ Restart Vite after changing `.env.local`. Never put a Supabase service-role key 
 
 ## Supabase setup
 
-For a new project, run `supabase/schema.sql`, then `supabase/migrations/20261209000000_projected_contract_and_review.sql`, `supabase/migrations/20261209100000_drawn_signature_pad.sql`, and `supabase/migrations/20261209110000_admin_interest_rate_override.sql` in the Supabase SQL Editor, in order. For an existing installation, apply any migrations that have not yet been run, in order. The migrations add private signed contracts, approval separate from disbursement, and the post-transfer proof workflow.
+For a new project, run `supabase/schema.sql`, then `supabase/migrations/20261209000000_projected_contract_and_review.sql`, `supabase/migrations/20261209100000_drawn_signature_pad.sql`, `supabase/migrations/20261209110000_admin_interest_rate_override.sql`, and `supabase/migrations/20261214205300_staff_commissions.sql` in the Supabase SQL Editor, in order. For an existing installation, apply any migrations that have not yet been run, in order. The migrations add private signed contracts, approval separate from disbursement, the post-transfer proof workflow, and configurable staff commissions.
 
 To enable the borrower portal, enable email and phone OTP sign-in in Supabase Authentication. Set the email OTP template to include `{{ .Token }}`; configure an SMS provider and an SMS template that includes `{{ .Code }}` for phone verification. Phone sign-in uses Philippine numbers in `+63` format internally; applicants continue entering their number as `09XX XXX XXXX`.
 
@@ -45,6 +45,8 @@ Staff approve or decline applications after reviewing the signed agreement. Appl
 The Payments dashboard lists each collection with the borrower's name, loan/payment reference, amount, dates, and receipt reference; click its Attached proof status to open the proof in a new tab. Payment and disbursement proofs remain accessible from loan details as well. Payment totals are shown per installment; portfolio projections do not deduct collections or include fees.
 
 Admins can archive applicants from their application details and restore them from History to the active application list. Archived records, submitted identity photos, and dated notes remain available in History until restored; archived records cannot be hard-deleted through the database. Notes are append-only and receive their timestamp and author from the database.
+
+The staff Commission view sets the default commission for new loans (30% initially). Staff can adjust an individual loan's commission rate in its review details; the commission is calculated from that loan's interest, and the owner share is the remainder. Changing the default does not change existing loans.
 
 Create a staff account in Supabase Authentication. Then promote its profile using the account's user ID:
 

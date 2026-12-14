@@ -42,8 +42,17 @@ create table if not exists public.client_notes (
 create table if not exists public.lending_settings (
   id integer primary key check (id = 1),
   default_monthly_interest_rate numeric(5,2) not null default 10 check (default_monthly_interest_rate >= 0),
+  default_staff_commission_rate numeric(5,2) not null default 30 check (default_staff_commission_rate between 0 and 100),
   updated_at timestamptz not null default now()
 );
+
+alter table public.lending_settings
+  add column if not exists default_staff_commission_rate numeric(5,2) not null default 30;
+alter table public.lending_settings
+  drop constraint if exists lending_settings_default_staff_commission_rate_check;
+alter table public.lending_settings
+  add constraint lending_settings_default_staff_commission_rate_check
+  check (default_staff_commission_rate between 0 and 100);
 
 insert into public.lending_settings (id)
 values (1)
@@ -76,6 +85,7 @@ create table if not exists public.loans (
   term_code text,
   payment_frequency text not null default 'monthly_day',
   payment_day smallint default 15,
+  staff_commission_rate numeric(5,2) not null default 30 check (staff_commission_rate between 0 and 100),
   schedule_version text not null default 'legacy',
   disbursed_at date,
   disbursement_proof_path text,
@@ -93,6 +103,7 @@ alter table public.loans add column if not exists disbursed_at date;
 alter table public.loans add column if not exists disbursement_proof_path text;
 alter table public.loans add column if not exists term_code text;
 alter table public.loans add column if not exists interest_basis text not null default 'monthly';
+alter table public.loans add column if not exists staff_commission_rate numeric(5,2) not null default 30;
 alter table public.loans alter column interest_rate set default 0;
 
 alter table public.loans
@@ -101,7 +112,8 @@ alter table public.loans
   drop constraint if exists loans_payment_day_check,
   drop constraint if exists loans_schedule_version_check,
   drop constraint if exists loans_disbursement_proof_path_check,
-  drop constraint if exists loans_interest_basis_check;
+  drop constraint if exists loans_interest_basis_check,
+  drop constraint if exists loans_staff_commission_rate_check;
 
 alter table public.loans
   add constraint loans_term_code_check
@@ -134,7 +146,33 @@ alter table public.loans
       or disbursement_proof_path ~ '^LN-[A-Z0-9-]+/[0-9a-fA-F-]{36}\.(jpg|png|webp|pdf)$'
     ),
   add constraint loans_interest_basis_check
-    check (interest_basis in ('monthly', 'total'));
+    check (interest_basis in ('monthly', 'total')),
+  add constraint loans_staff_commission_rate_check
+    check (staff_commission_rate between 0 and 100);
+
+create or replace function public.set_new_loan_staff_commission_rate()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  select default_staff_commission_rate
+  into new.staff_commission_rate
+  from public.lending_settings
+  where id = 1;
+
+  if new.staff_commission_rate is null then
+    raise exception 'The staff commission rate is not configured.';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists set_new_loan_staff_commission_rate on public.loans;
+create trigger set_new_loan_staff_commission_rate
+before insert on public.loans
+for each row execute function public.set_new_loan_staff_commission_rate();
 
 alter table public.clients
   add column if not exists payout_provider text,

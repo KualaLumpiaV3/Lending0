@@ -18,6 +18,7 @@ import {
   LogOut,
   Mail,
   MapPin,
+  Percent,
   Phone,
   RotateCcw,
   Search,
@@ -37,7 +38,7 @@ type PaymentFrequency = 'weekly' | 'every_15_days' | 'fifteenth' | 'monthly' | '
 type PayoutProvider = 'GCash' | 'Maya'
 type ScheduleVersion = 'legacy' | 'fixed-interval-v1' | 'fixed-interval-v2'
 type LoanStatus = 'pending' | 'active' | 'overdue' | 'paid' | 'defaulted'
-type AdminView = 'Overview' | 'Applications' | 'Clients' | 'Payments' | 'History'
+type AdminView = 'Overview' | 'Applications' | 'Clients' | 'Payments' | 'Commission' | 'History'
 
 type ClientRecord = {
   id: string
@@ -73,6 +74,7 @@ type LoanRecord = {
   principal_amount: number | string
   interest_rate: number | string
   interest_basis: InterestBasis
+  staff_commission_rate: number | string
   term_months: number
   term_code: RepaymentTerm | null
   payment_frequency: PaymentFrequency
@@ -371,6 +373,10 @@ function rateLabel(value: number | string) {
   return `${rateCents / 100n}.${String(rateCents % 100n).padStart(2, '0')}%`
 }
 
+function isValidCommissionRate(value: string) {
+  return /^\d{1,3}(?:\.\d{1,2})?$/.test(value) && decimalToCents(value) <= 10000n
+}
+
 function calculateInterestCents(
   principal: number | string,
   interestRate: number | string,
@@ -386,6 +392,11 @@ function calculateInterestCents(
   )
   const denominator = interestBasis === 'total' || termDays === null ? 10000n : 300000n
   return (numerator + denominator / 2n) / denominator
+}
+
+function calculateCommissionCents(interestCents: bigint, commissionRate: number | string) {
+  const rateBasisPoints = decimalToCents(commissionRate)
+  return (interestCents * rateBasisPoints + 5000n) / 10000n
 }
 
 function parseDateOnly(value: string) {
@@ -1611,6 +1622,11 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
   const [view, setView] = useState<AdminView>('Overview')
   const [todayDate, setTodayDate] = useState(localDateInputValue())
   const [applications, setApplications] = useState<LoanRecord[]>([])
+  const [defaultCommissionRate, setDefaultCommissionRate] = useState('30')
+  const [commissionSettingsLoading, setCommissionSettingsLoading] = useState(true)
+  const [commissionSettingsSaving, setCommissionSettingsSaving] = useState(false)
+  const [commissionSettingsError, setCommissionSettingsError] = useState('')
+  const [commissionSettingsSaved, setCommissionSettingsSaved] = useState(false)
   const [duePaymentRecords, setDuePaymentRecords] = useState<DuePaymentRecord[]>([])
   const [duePaymentsLoading, setDuePaymentsLoading] = useState(false)
   const [duePaymentsError, setDuePaymentsError] = useState('')
@@ -1669,7 +1685,7 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await supabase
         .from('loans')
-        .select('id, client_id, principal_amount, interest_rate, interest_basis, term_months, term_code, payment_frequency, payment_day, schedule_version, disbursed_at, disbursement_proof_path, contract_path, contract_signed_name, contract_signed_at, purpose, status, created_at, clients!inner(id, first_name, last_name, full_name, contact_number, email, address, valid_id_url, selfie_with_id_url, payout_provider, payout_account_number, payout_qr_path, terms_signer_name, terms_version, terms_accepted_at, archived_at, status, created_at)')
+        .select('id, client_id, principal_amount, interest_rate, interest_basis, staff_commission_rate, term_months, term_code, payment_frequency, payment_day, schedule_version, disbursed_at, disbursement_proof_path, contract_path, contract_signed_name, contract_signed_at, purpose, status, created_at, clients!inner(id, first_name, last_name, full_name, contact_number, email, address, valid_id_url, selfie_with_id_url, payout_provider, payout_account_number, payout_qr_path, terms_signer_name, terms_version, terms_accepted_at, archived_at, status, created_at)')
         .order('created_at', { ascending: false })
         .order('id', { ascending: false })
         .range(offset, offset + pageSize - 1)
@@ -1772,6 +1788,31 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
       .subscribe()
     return () => { void supabase?.removeChannel(channel) }
   }, [isAdmin, loadApplications, loadDuePaymentRecords])
+
+  useEffect(() => {
+    if (isAdmin !== true || !supabase) return
+    let active = true
+    async function loadCommissionSettings() {
+      setCommissionSettingsLoading(true)
+      setCommissionSettingsError('')
+      try {
+        const { data, error } = await supabase
+          .from('lending_settings')
+          .select('default_staff_commission_rate')
+          .eq('id', 1)
+          .single()
+        if (!active) return
+        if (error) throw error
+        setDefaultCommissionRate(String(data.default_staff_commission_rate))
+      } catch (cause) {
+        if (active) setCommissionSettingsError(getErrorMessage(cause, 'Unable to load the default commission rate.'))
+      } finally {
+        if (active) setCommissionSettingsLoading(false)
+      }
+    }
+    void loadCommissionSettings()
+    return () => { active = false }
+  }, [isAdmin])
 
   useEffect(() => {
     if (isAdmin !== true || view !== 'Payments' || !supabase) return
@@ -1955,6 +1996,71 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
       return true
     } catch (cause) {
       if (requestId === detailsRequest.current) setActionError(getErrorMessage(cause, 'Unable to update the application status.'))
+      return false
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  async function saveDefaultCommissionRate() {
+    if (!supabase) return
+    setCommissionSettingsSaved(false)
+    if (!isValidCommissionRate(defaultCommissionRate)) {
+      setCommissionSettingsError('Enter a default commission between 0 and 100%.')
+      return
+    }
+
+    setCommissionSettingsSaving(true)
+    setCommissionSettingsError('')
+    try {
+      const { data, error } = await supabase
+        .from('lending_settings')
+        .update({ default_staff_commission_rate: defaultCommissionRate })
+        .eq('id', 1)
+        .select('default_staff_commission_rate')
+        .single()
+      if (error) throw error
+      setDefaultCommissionRate(String(data.default_staff_commission_rate))
+      setCommissionSettingsSaved(true)
+    } catch (cause) {
+      setCommissionSettingsError(getErrorMessage(cause, 'Unable to save the default commission rate.'))
+    } finally {
+      setCommissionSettingsSaving(false)
+    }
+  }
+
+  async function updateCommissionRate(rate: string): Promise<boolean> {
+    if (!supabase || !selected) return false
+    if (!isValidCommissionRate(rate)) {
+      setActionError('Enter a staff commission between 0 and 100%.')
+      return false
+    }
+
+    const targetLoanId = selected.id
+    const requestId = detailsRequest.current
+    setUpdating(true)
+    setActionError('')
+    try {
+      const { data, error } = await supabase
+        .from('loans')
+        .update({ staff_commission_rate: rate })
+        .eq('id', targetLoanId)
+        .select('staff_commission_rate')
+        .single()
+      if (error) throw error
+
+      const savedRate = String(data.staff_commission_rate)
+      setApplications((current) => current.map((item) =>
+        item.id === targetLoanId ? { ...item, staff_commission_rate: savedRate } : item,
+      ))
+      setSelected((current) => current?.id === targetLoanId
+        ? { ...current, staff_commission_rate: savedRate }
+        : current)
+      return true
+    } catch (cause) {
+      if (requestId === detailsRequest.current) {
+        setActionError(getErrorMessage(cause, 'Unable to save the staff commission rate.'))
+      }
       return false
     } finally {
       setUpdating(false)
@@ -2254,7 +2360,7 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
         <Brand />
         <div className="workspace-label">WORKSPACE</div>
         <nav className="admin-nav" aria-label="Admin navigation">
-          {(['Overview', 'Applications', 'Clients', 'Payments', 'History'] as const).map((item) => {
+          {(['Overview', 'Applications', 'Clients', 'Payments', 'Commission', 'History'] as const).map((item) => {
             const Icon = item === 'Overview'
               ? LayoutDashboard
               : item === 'Applications'
@@ -2263,7 +2369,9 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
                   ? Users
                   : item === 'Payments'
                     ? Banknote
-                    : Archive
+                    : item === 'Commission'
+                      ? Percent
+                      : Archive
             return <button key={item} className={view === item ? 'admin-nav-item active' : 'admin-nav-item'} onClick={() => setView(item)}><Icon size={17} /><span>{item}</span>{item === 'Applications' && pendingCount > 0 && <i>{pendingCount}</i>}{item === 'Overview' && dueReminders.length > 0 && <i className="alert-count">{dueReminders.length}</i>}</button>
           })}
         </nav>
@@ -2356,6 +2464,21 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
           />
         )}
 
+        {view === 'Commission' && (
+          <CommissionSettings
+            rate={defaultCommissionRate}
+            loading={commissionSettingsLoading}
+            saving={commissionSettingsSaving}
+            error={commissionSettingsError}
+            saved={commissionSettingsSaved}
+            onRateChange={(rate) => {
+              setDefaultCommissionRate(rate)
+              setCommissionSettingsSaved(false)
+            }}
+            onSave={() => { void saveDefaultCommissionRate() }}
+          />
+        )}
+
         {view === 'History' && (
           <ApplicationTable
             applications={visibleApplications}
@@ -2384,6 +2507,7 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
         addingNote={addingNote}
         actionError={actionError}
         updating={updating}
+        onCommissionRateChange={updateCommissionRate}
         onClose={() => setSelected(null)}
         onStatusChange={(status, interestRate) => updateStatus(status, interestRate ?? null)}
         onRecordDisbursement={recordDisbursement}
@@ -2393,6 +2517,58 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
         onRestore={() => { void restoreClient() }}
       />}
     </main>
+  )
+}
+
+function CommissionSettings({
+  rate,
+  loading,
+  saving,
+  error,
+  saved,
+  onRateChange,
+  onSave,
+}: {
+  rate: string
+  loading: boolean
+  saving: boolean
+  error: string
+  saved: boolean
+  onRateChange: (rate: string) => void
+  onSave: () => void
+}) {
+  const validRate = isValidCommissionRate(rate)
+  const exampleCommission = validRate ? calculateCommissionCents(30000n, rate) : null
+
+  return (
+    <section className="applications-panel commission-settings-panel">
+      <div className="panel-heading">
+        <div><p className="eyebrow">Staff earnings</p><h2>Commission defaults</h2></div>
+      </div>
+      <form className="commission-settings-form" onSubmit={(event) => { event.preventDefault(); onSave() }}>
+        <p>Choose the commission rate automatically assigned to new loan applications. You can set a different rate for any individual loan from its review details.</p>
+        <label className="field commission-rate-field">Default staff commission (%)<input
+          required
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          value={rate}
+          disabled={loading || saving}
+          onChange={(event) => onRateChange(event.target.value)}
+        /></label>
+        <div className="commission-example">
+          <span><small>Example split on ₱300 interest</small><b>{exampleCommission === null ? 'Enter a rate from 0 to 100%.' : `${formatCents(exampleCommission)} staff · ${formatCents(30000n - exampleCommission)} owner`}</b></span>
+          <Percent size={18} />
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {saved && <p className="commission-saved" role="status">Default commission saved for new loan applications.</p>}
+        <button className="button-primary" type="submit" disabled={loading || saving || !validRate}>
+          {loading ? 'Loading setting…' : saving ? 'Saving…' : 'Save default rate'}<Check size={15} />
+        </button>
+        <p className="calculation-note">Changing this default does not alter existing loans. Commission is calculated from loan interest, not principal.</p>
+      </form>
+    </section>
   )
 }
 
@@ -2722,6 +2898,7 @@ function ApplicationDialog({
   addingNote,
   actionError,
   updating,
+  onCommissionRateChange,
   onClose,
   onStatusChange,
   onRecordDisbursement,
@@ -2744,6 +2921,7 @@ function ApplicationDialog({
   addingNote: boolean
   actionError: string
   updating: boolean
+  onCommissionRateChange: (rate: string) => Promise<boolean>
   onClose: () => void
   onStatusChange: (status: Exclude<ClientStatus, 'pending'>, interestRate?: string | null) => Promise<boolean>
   onRecordDisbursement: (disbursedAt: string, proof: File) => Promise<boolean>
@@ -2763,6 +2941,7 @@ function ApplicationDialog({
   const [noteDraft, setNoteDraft] = useState('')
   const [customizeInterestRate, setCustomizeInterestRate] = useState(false)
   const [customInterestRate, setCustomInterestRate] = useState(String(application.interest_rate))
+  const [commissionRateInput, setCommissionRateInput] = useState(String(application.staff_commission_rate))
   const disbursementProofInput = useRef<HTMLInputElement>(null)
   const isArchived = client.archived_at !== null
   const isPending = client.status === 'pending' && !isArchived
@@ -2789,6 +2968,13 @@ function ApplicationDialog({
   const totalReturnCents = interestCents === null
     ? null
     : decimalToCents(application.principal_amount) + interestCents
+  const commissionRateIsValid = isValidCommissionRate(commissionRateInput)
+  const staffCommissionCents = interestCents !== null && commissionRateIsValid
+    ? calculateCommissionCents(interestCents, commissionRateInput)
+    : null
+  const ownerInterestCents = staffCommissionCents === null || interestCents === null
+    ? null
+    : interestCents - staffCommissionCents
   const schedule = totalReturnCents !== null && parseDateOnly(scheduleStart)
     ? createPaymentSchedule(scheduleStart, application.payment_frequency, application.payment_day, application.term_months, application.term_code, totalReturnCents, application.schedule_version)
     : []
@@ -2801,7 +2987,8 @@ function ApplicationDialog({
     setNoteDraft('')
     setCustomizeInterestRate(false)
     setCustomInterestRate(String(application.interest_rate))
-  }, [application.id, application.disbursed_at])
+    setCommissionRateInput(String(application.staff_commission_rate))
+  }, [application.id, application.disbursed_at, application.staff_commission_rate])
 
   async function downloadInvoice() {
     if (!hasDisbursementDate || !totalReturnCents || schedule.length === 0) {
@@ -3127,6 +3314,32 @@ function ApplicationDialog({
                 ) : <button className="text-button" type="button" onClick={() => { setCustomInterestRate(effectiveRate); setCustomizeInterestRate(true) }}>Customize interest rate</button>}
               </div>
             )}
+            <section className="commission-split">
+              <div className="commission-split-heading"><div><h4>Interest distribution</h4><p>Staff commission is calculated from interest, not principal.</p></div></div>
+              <div className="commission-rate-editor">
+                <label className="field">Staff commission for this loan (%)<input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  value={commissionRateInput}
+                  onChange={(event) => setCommissionRateInput(event.target.value)}
+                /></label>
+                <button
+                  className="button-secondary button-compact"
+                  type="button"
+                  disabled={updating || !commissionRateIsValid || decimalToCents(commissionRateInput) === decimalToCents(application.staff_commission_rate)}
+                  onClick={() => { void onCommissionRateChange(commissionRateInput) }}
+                >{updating ? 'Saving…' : 'Save rate'}</button>
+              </div>
+              {interestCents !== null && staffCommissionCents !== null && ownerInterestCents !== null && (
+                <div className="commission-share-grid">
+                  <div><small>Total loan interest</small><strong>{formatCents(interestCents)}</strong></div>
+                  <div><small>Staff commission · {rateLabel(commissionRateInput)}</small><strong>{formatCents(staffCommissionCents)}</strong></div>
+                  <div><small>Owner interest share</small><strong>{formatCents(ownerInterestCents)}</strong></div>
+                </div>
+              )}
+            </section>
             {interestCents !== null && totalReturnCents !== null && (
               <>
                 <div className="return-preview">
