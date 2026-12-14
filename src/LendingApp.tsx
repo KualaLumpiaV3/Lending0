@@ -20,6 +20,7 @@ import {
   MapPin,
   Percent,
   Phone,
+  QrCode,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -2834,6 +2835,37 @@ function ScheduledPaymentItem({
     setProof(file)
   }
 
+  async function viewOwnerPaymentQr(bank: 'MariBank' | 'GoTyme') {
+    setError('')
+    if (!supabase) {
+      setError('Payment QR storage is not configured.')
+      return
+    }
+
+    const qrWindow = window.open('about:blank', '_blank')
+    if (!qrWindow) {
+      setError('Allow pop-ups to view the payment QR code.')
+      return
+    }
+
+    const path = bank === 'MariBank' ? 'maribank.jpg' : 'gotyme.jpg'
+    try {
+      const { data, error: signedUrlError } = await supabase.storage
+        .from('staff-payment-qr')
+        .createSignedUrl(path, 600)
+      if (signedUrlError || !data?.signedUrl) {
+        qrWindow.close()
+        setError(signedUrlError?.message ?? `Could not open the ${bank} QR code.`)
+        return
+      }
+      qrWindow.opener = null
+      qrWindow.location.replace(data.signedUrl)
+    } catch (cause) {
+      qrWindow.close()
+      setError(getErrorMessage(cause, `Could not open the ${bank} QR code.`))
+    }
+  }
+
   async function submitPayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
@@ -2900,6 +2932,11 @@ function ScheduledPaymentItem({
       )}
       {remainingCents > 0n && (
         <form className="scheduled-payment-form" onSubmit={(event) => { void submitPayment(event) }}>
+          <div className="payment-qr-actions">
+            <span>Send the “Send to owner” amount using either QR. Your commission stays yours.</span>
+            <button type="button" onClick={() => { void viewOwnerPaymentQr('MariBank') }}><QrCode size={13} /> View MariBank</button>
+            <button type="button" onClick={() => { void viewOwnerPaymentQr('GoTyme') }}><QrCode size={13} /> View GoTyme</button>
+          </div>
           <label className="field">Amount received<input required type="number" inputMode="decimal" min="0.01" max={centsToInput(remainingCents)} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
           <label className="field">Payment date<input required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
           <label className="field payment-reference">Reference (optional)<input value={reference} maxLength={160} onChange={(event) => setReference(event.target.value)} placeholder="Transaction or receipt number" /></label>
