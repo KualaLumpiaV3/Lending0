@@ -399,6 +399,23 @@ function calculateCommissionCents(interestCents: bigint, commissionRate: number 
   return (interestCents * rateBasisPoints + 5000n) / 10000n
 }
 
+function allocateCommissionAcrossPayments(totalCommissionCents: bigint, scheduledPayments: ScheduledPayment[]) {
+  const totalScheduledCents = scheduledPayments.reduce((total, payment) => total + payment.amountCents, 0n)
+  if (totalScheduledCents <= 0n) return new Map<string, bigint>()
+
+  let cumulativeScheduledCents = 0n
+  let allocatedCommissionCents = 0n
+  return new Map(scheduledPayments.map((payment) => {
+    cumulativeScheduledCents += payment.amountCents
+    const cumulativeCommissionCents = (
+      totalCommissionCents * cumulativeScheduledCents + totalScheduledCents / 2n
+    ) / totalScheduledCents
+    const paymentCommissionCents = cumulativeCommissionCents - allocatedCommissionCents
+    allocatedCommissionCents = cumulativeCommissionCents
+    return [payment.dueDate, paymentCommissionCents]
+  }))
+}
+
 function parseDateOnly(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!match) return null
@@ -2756,12 +2773,16 @@ function PaymentHistoryTable({
 
 function ScheduledPaymentItem({
   scheduledPayment,
+  commissionRate,
+  commissionCents,
   paymentRecords,
   proofLinks,
   disabled,
   onRecordPayment,
 }: {
   scheduledPayment: ScheduledPayment
+  commissionRate: number | string
+  commissionCents: bigint
   paymentRecords: PaymentRecord[]
   proofLinks: Record<string, string>
   disabled: boolean
@@ -2777,6 +2798,11 @@ function ScheduledPaymentItem({
   const installmentPayments = paymentRecords.filter((payment) => payment.scheduled_due_date === scheduledPayment.dueDate)
   const paidCents = installmentPayments.reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
   const remainingCents = paidCents >= scheduledPayment.amountCents ? 0n : scheduledPayment.amountCents - paidCents
+  const paidCommissionBasisCents = paidCents >= scheduledPayment.amountCents
+    ? commissionCents
+    : (commissionCents * paidCents + scheduledPayment.amountCents / 2n) / scheduledPayment.amountCents
+  const remainingCommissionCents = commissionCents - paidCommissionBasisCents
+  const remainingOwnerRemittanceCents = remainingCents - remainingCommissionCents
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
     : paidCents > 0n
@@ -2851,9 +2877,13 @@ function ScheduledPaymentItem({
     <li className={`scheduled-payment-item ${paymentStatus.toLowerCase().replace(' ', '-')}`}>
       <div className="scheduled-payment-heading">
         <span><small>Due date</small><b>{formatDateOnly(scheduledPayment.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}</b></span>
-        <span><small>Scheduled amount</small><b>{formatCents(scheduledPayment.amountCents)}</b></span>
+        <span><small>Collect from borrower</small><b>{formatCents(remainingCents)}</b></span>
         <span><small>Paid to date</small><b>{formatCents(paidCents)}</b></span>
         <i className={`payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}>{paymentStatus}</i>
+      </div>
+      <div className="scheduled-payment-distribution">
+        <span><small>Staff commission on amount due · {rateLabel(commissionRate)}</small><b>{formatCents(remainingCommissionCents)}</b></span>
+        <span><small>Remit to owner from amount due</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
       </div>
       {installmentPayments.length > 0 && (
         <div className="payment-receipts">
@@ -2978,6 +3008,11 @@ function ApplicationDialog({
   const schedule = totalReturnCents !== null && parseDateOnly(scheduleStart)
     ? createPaymentSchedule(scheduleStart, application.payment_frequency, application.payment_day, application.term_months, application.term_code, totalReturnCents, application.schedule_version)
     : []
+  const paymentCommissionRate = commissionRateIsValid ? commissionRateInput : String(application.staff_commission_rate)
+  const paymentCommissionTotalCents = interestCents === null
+    ? 0n
+    : calculateCommissionCents(interestCents, paymentCommissionRate)
+  const commissionByDueDate = allocateCommissionAcrossPayments(paymentCommissionTotalCents, schedule)
 
   useEffect(() => {
     setDisbursedAtInput(application.disbursed_at ?? localDateInputValue())
@@ -3360,6 +3395,8 @@ function ApplicationDialog({
                   <ol>{schedule.map((payment) => <ScheduledPaymentItem
                     key={payment.dueDate}
                     scheduledPayment={payment}
+                    commissionRate={paymentCommissionRate}
+                    commissionCents={commissionByDueDate.get(payment.dueDate) ?? 0n}
                     paymentRecords={payments}
                     proofLinks={paymentProofLinks}
                     disabled={paymentsLoading || Boolean(paymentLoadError)}
