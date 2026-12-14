@@ -402,7 +402,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .payment-split-note { margin: 10px 12px 0; color: #7e8a7f; font-size: 8px; line-height: 1.55; }
 .schedule-details ol { display: grid; gap: 10px; margin: 0; padding: 12px; list-style: none; }
 .schedule-details li.scheduled-payment-item { display: block; margin: 0; padding: 14px; border: 1px solid #e4eae0; border-left: 4px solid #829b7f; border-radius: 8px; background: #f8faf6; }
-.schedule-details li.scheduled-payment-item.paid { border-color: #d7e8d6; border-left-color: #68a274; background: #f1f8f0; }
 .schedule-details li.scheduled-payment-item.partially-paid { border-color: #eee2bd; border-left-color: #c49a46; background: #fcf8ec; }
 .schedule-details li.scheduled-payment-item.overdue { border-color: #efd8d3; border-left-color: #c66d5e; background: #fdf3f1; }
 .scheduled-payment-heading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 12px; }
@@ -411,7 +410,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .scheduled-payment-heading b { color: #354e3c; font-size: 10px; font-weight: 700; }
 .payment-status { border-radius: 12px; padding: 4px 7px; background: #f0f2ed; color: #758076; font-size: 8px; font-style: normal; font-weight: 600; white-space: nowrap; }
 .payment-status.unpaid { background: #f4dcae; color: #704515; }
-.payment-status.paid { background: #eaf3e9; color: #3d7049; }
+.payment-status.paid { background: #edf1e9; color: #647563; }
 .payment-status.partially-paid { background: #f7f1df; color: #92733b; }
 .payment-status.overdue { background: #faece9; color: #a4483d; }
 .schedule-details li.scheduled-payment-item.unpaid { border-color: #eed9a8; border-left-color: #d5a246; background: #fff8e9; }
@@ -419,9 +418,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .scheduled-payment-breakdown > span { min-width: 0; min-height: 57px; padding: 9px 10px; display: grid; align-content: space-between; gap: 7px; border: 1px solid #dfe8db; border-radius: 7px; }
 .scheduled-payment-breakdown small { color: #65796a; font-size: 8px; font-weight: 650; line-height: 1.3; }
 .scheduled-payment-breakdown b { color: #294d36; font-size: 14px; font-weight: 750; line-height: 1.1; white-space: nowrap; }
-.scheduled-payment-breakdown .collect-amount { border-color: #cbdcc9; background: #eef5eb; }
-.scheduled-payment-breakdown .commission-amount { border-color: #ead9a9; background: #fff8e9; }
-.scheduled-payment-breakdown .owner-amount { border-color: #b7d1b8; background: #e7f2e7; }
+.scheduled-payment-breakdown .collect-amount,
+.scheduled-payment-breakdown .commission-amount,
+.scheduled-payment-breakdown .owner-amount { border-color: #dfe5dc; background: #f5f7f3; }
 .payment-receipts { display: grid; gap: 5px; margin-top: 8px; }
 .payment-receipt-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: #728075; font-size: 8px; text-align: right; }
 .payment-receipt-row small { color: #929d93; font-size: 8px; }
