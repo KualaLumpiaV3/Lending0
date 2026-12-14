@@ -625,7 +625,6 @@ type ContractPdfInput = {
   borrowerName: string
   principalCents: bigint
   term: RepaymentTerm
-  periodicRate: number
   rateDescription: string
   interestCents: bigint
   totalCents: bigint
@@ -641,75 +640,200 @@ async function createLoanContractPdf(input: ContractPdfInput) {
   const margin = 17
   const contentWidth = pageWidth - margin * 2
   const php = (cents: bigint) => formatCents(cents).replace('₱', 'PHP ')
-  let y = 20
+  let y = 47
 
   pdf.setFillColor(36, 80, 57)
-  pdf.rect(0, 0, pageWidth, 31, 'F')
+  pdf.rect(0, 0, pageWidth, 39, 'F')
   pdf.setTextColor(255, 255, 255)
   pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(16)
-  pdf.text('E-Loan', margin, 14)
+  pdf.setFontSize(15)
+  pdf.text('E-Loan', margin, 13)
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(7)
+  pdf.text('EMERGENCY LOAN', margin, 19)
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(15)
+  pdf.text('Conditional Loan Agreement', margin, 31)
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(8)
-  pdf.text('CONDITIONAL LOAN AGREEMENT', margin, 22)
-  y = 42
+  pdf.text('Projected terms for applicant review', margin, 36)
 
-  const lines = [
-    `Borrower: ${input.borrowerName}`,
-    `Requested principal: ${php(input.principalCents)}`,
-    `Term: ${termLabel(input.term, termMonthsValue(input.term))}`,
-    `Rate: ${input.rateDescription}`,
-    `Projected interest: ${php(input.interestCents)}`,
-    `Projected total repayment: ${php(input.totalCents)}`,
-    '',
-    'PROJECTED REPAYMENT SCHEDULE',
-    ...input.schedule.map((payment, index) =>
-      `${index + 1}. ${formatDateOnly(payment.dueDate)} - ${php(payment.amountCents)}`,
-    ),
-    '',
-    'The repayment dates above are estimates based on today as the assumed approval and disbursement date. The loan term and repayment schedule begin when funds are actually disbursed. If the disbursement date changes, the due dates move accordingly; the signed rate and repayment amounts do not change unless the borrower agrees to updated terms.',
-    '',
-    'This application is subject to lender review and approval. No funds are released unless the application is approved. The borrower confirms that the information provided is accurate and that they have reviewed the projected loan terms above.',
-    '',
-    'Borrower drawn signature:',
-    'Signature date and time are recorded by the application system on submission.',
+  const badgeWidth = 56
+  const badgeX = pageWidth - margin - badgeWidth
+  pdf.setFillColor(73, 112, 82)
+  pdf.roundedRect(badgeX, 10, badgeWidth, 10, 2, 2, 'F')
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(6)
+  pdf.text('SUBJECT TO APPROVAL', badgeX + badgeWidth / 2, 16.3, { align: 'center' })
+
+  const drawSectionHeading = (title: string, top: number) => {
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(8)
+    pdf.setTextColor(43, 101, 74)
+    pdf.text(title.toUpperCase(), margin, top + 3)
+    pdf.setDrawColor(225, 232, 223)
+    pdf.setLineWidth(0.3)
+    pdf.line(margin, top + 5, margin + contentWidth, top + 5)
+    return top + 9
+  }
+
+  pdf.setTextColor(112, 126, 115)
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(6.5)
+  pdf.text('PREPARED FOR', margin, y)
+  pdf.text('PREPARED ON', pageWidth - margin, y, { align: 'right' })
+  const borrowerLines = pdf.splitTextToSize(input.borrowerName, contentWidth - 50)
+  pdf.setTextColor(41, 58, 46)
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(10)
+  pdf.text(borrowerLines, margin, y + 7)
+  pdf.setTextColor(52, 69, 57)
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(8)
+  pdf.text(new Date().toLocaleDateString('en-PH', { day: 'numeric', month: 'long', year: 'numeric' }), pageWidth - margin, y + 7, { align: 'right' })
+  y += 12 + Math.max(0, borrowerLines.length - 1) * 4
+
+  y = drawSectionHeading('Loan summary', y)
+  const metricGap = 4
+  const metricWidth = (contentWidth - metricGap * 2) / 3
+  const metricHeight = 22
+  const metrics: Array<[string, string, boolean]> = [
+    ['REQUESTED PRINCIPAL', php(input.principalCents), false],
+    ['PROJECTED INTEREST', php(input.interestCents), false],
+    ['TOTAL PROJECTED REPAYMENT', php(input.totalCents), true],
   ]
-
-  pdf.setTextColor(45, 59, 48)
-  lines.forEach((line) => {
-    if (line === 'Borrower drawn signature:') {
-      if (y + 28 > pageHeight - 18) {
-        pdf.addPage()
-        y = 20
-      }
-      pdf.setFont('helvetica', 'normal')
-      pdf.setFontSize(8)
-      pdf.text(line, margin, y)
-      y += 3
-      if (input.signatureDataUrl) {
-        pdf.addImage(input.signatureDataUrl, 'PNG', margin, y, 65, 20)
-      } else {
-        pdf.line(margin, y + 18, margin + 65, y + 18)
-      }
-      y += 24
-      return
-    }
-    const wrapped = pdf.splitTextToSize(line, contentWidth)
-    const lineHeight = line ? 5 : 3
-    if (y + wrapped.length * lineHeight > pageHeight - 18) {
-      pdf.addPage()
-      y = 20
-    }
-    if (line === 'PROJECTED REPAYMENT SCHEDULE') {
-      pdf.setFont('helvetica', 'bold')
-      pdf.setFontSize(9)
-    } else {
-      pdf.setFont('helvetica', 'normal')
-      pdf.setFontSize(8)
-    }
-    pdf.text(wrapped, margin, y)
-    y += wrapped.length * lineHeight
+  metrics.forEach(([label, value, highlighted], index) => {
+    const x = margin + index * (metricWidth + metricGap)
+    pdf.setDrawColor(225, 232, 223)
+    pdf.setFillColor(...(highlighted ? [237, 244, 235] as [number, number, number] : [248, 250, 247] as [number, number, number]))
+    pdf.roundedRect(x, y, metricWidth, metricHeight, 2, 2, 'FD')
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(6.3)
+    pdf.setTextColor(112, 126, 115)
+    pdf.text(label, x + 3, y + 6)
+    pdf.setFontSize(10.5)
+    pdf.setTextColor(...(highlighted ? [36, 80, 57] as [number, number, number] : [41, 58, 46] as [number, number, number]))
+    pdf.text(value, x + 3, y + 15)
   })
+  y += metricHeight + 5
+
+  const detailGap = 4
+  const termWidth = 42
+  const rateWidth = contentWidth - termWidth - detailGap
+  const detailHeight = 17
+  const termX = margin
+  const rateX = termX + termWidth + detailGap
+  ;[termX, rateX].forEach((x) => {
+    pdf.setDrawColor(225, 232, 223)
+    pdf.setFillColor(255, 255, 255)
+    pdf.roundedRect(x, y, x === termX ? termWidth : rateWidth, detailHeight, 2, 2, 'FD')
+  })
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(6.5)
+  pdf.setTextColor(112, 126, 115)
+  pdf.text('TERM', termX + 3, y + 6)
+  pdf.text('INTEREST RATE', rateX + 3, y + 6)
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(8.5)
+  pdf.setTextColor(41, 58, 46)
+  pdf.text(termLabel(input.term, termMonthsValue(input.term)), termX + 3, y + 12)
+  pdf.text(pdf.splitTextToSize(input.rateDescription, rateWidth - 6), rateX + 3, y + 12)
+  y += detailHeight + 5
+
+  y = drawSectionHeading('Projected repayment schedule', y)
+  const tableHeaderHeight = 7
+  pdf.setFillColor(239, 244, 237)
+  pdf.roundedRect(margin, y, contentWidth, tableHeaderHeight, 1.5, 1.5, 'F')
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(6.5)
+  pdf.setTextColor(78, 96, 82)
+  pdf.text('PAYMENT', margin + 4, y + 4.7)
+  pdf.text('DUE DATE', margin + 26, y + 4.7)
+  pdf.text('AMOUNT DUE', pageWidth - margin - 4, y + 4.7, { align: 'right' })
+  y += tableHeaderHeight
+  input.schedule.forEach((payment, index) => {
+    const rowHeight = 8
+    if (index % 2 === 1) {
+      pdf.setFillColor(250, 251, 249)
+      pdf.rect(margin, y, contentWidth, rowHeight, 'F')
+    }
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(8)
+    pdf.setTextColor(52, 69, 57)
+    pdf.text(String(index + 1).padStart(2, '0'), margin + 4, y + 5.2)
+    pdf.text(formatDateOnly(payment.dueDate, { day: 'numeric', month: 'long', year: 'numeric' }), margin + 26, y + 5.2)
+    pdf.setFont('helvetica', 'bold')
+    pdf.text(php(payment.amountCents), pageWidth - margin - 4, y + 5.2, { align: 'right' })
+    pdf.setDrawColor(232, 237, 230)
+    pdf.line(margin, y + rowHeight, margin + contentWidth, y + rowHeight)
+    y += rowHeight
+  })
+  y += 5
+
+  y = drawSectionHeading('Important terms', y)
+  const clauses = [
+    ['Approval', 'This is a projected agreement, not a loan approval. The lender must review and approve your application before any funds are sent.'],
+    ['Interest', 'The projected interest is calculated as a flat amount on the original principal. It does not compound.'],
+    ['Start date and payment dates', 'The dates above are estimates. Your loan term begins when funds are actually disbursed. If disbursement is delayed, due dates shift accordingly; the rate and repayment amounts stay the same unless you and the lender agree in writing to updated terms.'],
+    ['Your confirmation', 'You confirm that the information in your application is accurate and that you have reviewed the loan amount, interest, total repayment, and payment schedule.'],
+  ]
+  clauses.forEach(([title, body], index) => {
+    const clauseTop = y
+    pdf.setFillColor(43, 101, 74)
+    pdf.circle(margin + 2.5, clauseTop + 2, 2.1, 'F')
+    pdf.setFont('helvetica', 'bold')
+    pdf.setFontSize(6.5)
+    pdf.setTextColor(255, 255, 255)
+    pdf.text(String(index + 1), margin + 2.5, clauseTop + 3.1, { align: 'center' })
+    pdf.setTextColor(45, 59, 48)
+    pdf.setFontSize(7.8)
+    pdf.text(title, margin + 8, clauseTop + 2.5)
+    pdf.setFont('helvetica', 'normal')
+    pdf.setTextColor(78, 91, 80)
+    pdf.setFontSize(8)
+    const bodyLines = pdf.splitTextToSize(body, contentWidth - 8)
+    pdf.text(bodyLines, margin + 8, clauseTop + 6.8)
+    y += 6.3 + bodyLines.length * 4 + 2
+  })
+  y += 1
+
+  const signatureHeight = 37
+  pdf.setDrawColor(216, 226, 215)
+  pdf.setFillColor(248, 250, 247)
+  pdf.roundedRect(margin, y, contentWidth, signatureHeight, 2, 2, 'FD')
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(6.5)
+  pdf.setTextColor(66, 88, 74)
+  pdf.text(input.signatureDataUrl ? 'BORROWER ELECTRONIC SIGNATURE' : 'BORROWER SIGNATURE', margin + 4, y + 6)
+  if (input.signatureDataUrl) {
+    pdf.addImage(input.signatureDataUrl, 'PNG', margin + 4, y + 9, 61, 18)
+  } else {
+    pdf.setDrawColor(180, 193, 181)
+    pdf.line(margin + 4, y + 26, margin + 65, y + 26)
+  }
+  pdf.setDrawColor(216, 226, 215)
+  pdf.line(margin + 72, y + 4, margin + 72, y + signatureHeight - 4)
+  pdf.setFont('helvetica', 'bold')
+  pdf.setFontSize(6.5)
+  pdf.setTextColor(112, 126, 115)
+  pdf.text(input.signatureDataUrl ? 'SIGNED BY' : 'APPLICANT', margin + 78, y + 8)
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(8.5)
+  pdf.setTextColor(41, 58, 46)
+  pdf.text(pdf.splitTextToSize(input.borrowerName, contentWidth - 86), margin + 78, y + 14)
+  pdf.setFontSize(7)
+  pdf.setTextColor(92, 108, 95)
+  const signatureNote = input.signatureDataUrl
+    ? 'Submission date and time are recorded by the application system.'
+    : 'Your signature and submission date/time are recorded when you submit.'
+  pdf.text(pdf.splitTextToSize(signatureNote, contentWidth - 86), margin + 78, y + 22)
+
+  pdf.setDrawColor(225, 232, 223)
+  pdf.line(margin, pageHeight - 11, margin + contentWidth, pageHeight - 11)
+  pdf.setFont('helvetica', 'normal')
+  pdf.setFontSize(6)
+  pdf.setTextColor(125, 137, 127)
+  pdf.text('E-Loan | Projected terms remain subject to lender approval and actual disbursement.', margin, pageHeight - 6)
 
   return pdf.output('blob')
 }
@@ -1031,7 +1155,6 @@ function ClientGateway() {
         borrowerName: `${form.firstName.trim()} ${form.lastName.trim()}`,
         principalCents: quote.principalCents,
         term: form.term,
-        periodicRate: quote.periodicRate,
         rateDescription: quote.rateDescription,
         interestCents: quote.interestCents,
         totalCents: quote.totalCents,
@@ -1149,7 +1272,6 @@ function ClientGateway() {
         borrowerName: `${form.firstName.trim()} ${form.lastName.trim()}`.trim() || 'Applicant',
         principalCents: quote.principalCents,
         term: form.term,
-        periodicRate: quote.periodicRate,
         rateDescription: quote.rateDescription,
         interestCents: quote.interestCents,
         totalCents: quote.totalCents,
@@ -1281,7 +1403,7 @@ function ClientGateway() {
                 </section>
                 <section className="application-terms field-wide" aria-labelledby="application-terms-title">
                   <h3 id="application-terms-title">Review and sign the projected loan agreement</h3>
-                  <p className="terms-disclosure">Draw your signature, then review the PDF below before accepting it. Your application is still subject to approval. The dates are estimates; the loan term starts when funds are disbursed, and only the dates shift if disbursement is delayed.</p>
+                  <p className="terms-disclosure">Generate the agreement and check the loan amount, interest, total repayment, and due dates before signing. This is a projected agreement, not loan approval. Your loan term starts when funds are actually sent; if disbursement is delayed, the due dates shift accordingly.</p>
                   <button className="button-secondary contract-preview-button" type="button" onClick={() => { void previewContract() }} disabled={!quote}>
                     {hasCurrentContractPreview ? 'Refresh contract preview' : 'Generate contract PDF preview'}
                   </button>
@@ -1298,7 +1420,7 @@ function ClientGateway() {
                     onPointerCancel={finishSignature}
                   /></label>
                   <div className="signature-actions"><span>{signatureDataUrl ? 'Signature captured' : 'Signature required'}</span><button className="text-button" type="button" disabled={!signatureDataUrl} onClick={resetContractSignature}>Clear signature</button></div>
-                  <label className="consent terms-acceptance"><input required type="checkbox" checked={termsAccepted} disabled={!signatureDataUrl || !hasCurrentContractPreview} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I have reviewed the projected terms and electronically sign this agreement, subject to application approval.</span></label>
+                  <label className="consent terms-acceptance"><input required type="checkbox" checked={termsAccepted} disabled={!signatureDataUrl || !hasCurrentContractPreview} onChange={(event) => setTermsAccepted(event.target.checked)} /><span>I confirm my application details are accurate, have reviewed the projected terms, and electronically sign this agreement, subject to approval.</span></label>
                   <p className="privacy-note"><LockKeyhole size={14} /> Your signed agreement is stored privately and can be reviewed by authorized lending staff.</p>
                 </section>
               </div>
