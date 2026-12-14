@@ -640,31 +640,17 @@ async function createLoanContractPdf(input: ContractPdfInput) {
   const margin = 17
   const contentWidth = pageWidth - margin * 2
   const php = (cents: bigint) => formatCents(cents).replace('₱', 'PHP ')
-  let y = 47
+  let y = 42
 
   pdf.setFillColor(36, 80, 57)
-  pdf.rect(0, 0, pageWidth, 39, 'F')
+  pdf.rect(0, 0, pageWidth, 34, 'F')
   pdf.setTextColor(255, 255, 255)
   pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(15)
-  pdf.text('E-Loan', margin, 13)
+  pdf.setFontSize(16)
+  pdf.text('Conditional Loan Agreement', pageWidth / 2, 15, { align: 'center' })
   pdf.setFont('helvetica', 'normal')
-  pdf.setFontSize(7)
-  pdf.text('EMERGENCY LOAN', margin, 19)
-  pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(15)
-  pdf.text('Conditional Loan Agreement', margin, 31)
-  pdf.setFont('helvetica', 'normal')
-  pdf.setFontSize(8)
-  pdf.text('Projected terms for applicant review', margin, 36)
-
-  const badgeWidth = 56
-  const badgeX = pageWidth - margin - badgeWidth
-  pdf.setFillColor(73, 112, 82)
-  pdf.roundedRect(badgeX, 10, badgeWidth, 10, 2, 2, 'F')
-  pdf.setFont('helvetica', 'bold')
-  pdf.setFontSize(6)
-  pdf.text('SUBJECT TO APPROVAL', badgeX + badgeWidth / 2, 16.3, { align: 'center' })
+  pdf.setFontSize(8.5)
+  pdf.text('Projected terms for applicant review', pageWidth / 2, 23, { align: 'center' })
 
   const drawSectionHeading = (title: string, top: number) => {
     pdf.setFont('helvetica', 'bold')
@@ -833,7 +819,7 @@ async function createLoanContractPdf(input: ContractPdfInput) {
   pdf.setFont('helvetica', 'normal')
   pdf.setFontSize(6)
   pdf.setTextColor(125, 137, 127)
-  pdf.text('E-Loan | Projected terms remain subject to lender approval and actual disbursement.', margin, pageHeight - 6)
+  pdf.text('Projected terms remain subject to lender approval and actual disbursement.', margin, pageHeight - 6)
 
   return pdf.output('blob')
 }
