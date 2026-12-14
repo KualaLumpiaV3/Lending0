@@ -405,7 +405,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .schedule-details li.scheduled-payment-item.paid { border-color: #d7e8d6; border-left-color: #68a274; background: #f1f8f0; }
 .schedule-details li.scheduled-payment-item.partially-paid { border-color: #eee2bd; border-left-color: #c49a46; background: #fcf8ec; }
 .schedule-details li.scheduled-payment-item.overdue { border-color: #efd8d3; border-left-color: #c66d5e; background: #fdf3f1; }
-.scheduled-payment-heading { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 12px; }
+.scheduled-payment-heading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 12px; }
 .scheduled-payment-heading > span { display: grid; gap: 6px; }
 .scheduled-payment-heading small { color: #819083; font-size: 8px; }
 .scheduled-payment-heading b { color: #354e3c; font-size: 10px; font-weight: 700; }

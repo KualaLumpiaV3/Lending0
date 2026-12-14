@@ -2841,6 +2841,7 @@ function ScheduledPaymentItem({
   const paidCommissionBasisCents = commissionBasisForPaidCents(paidCents, scheduledPayment.amountCents, commissionCents)
   const remainingCommissionCents = commissionCents - paidCommissionBasisCents
   const remainingOwnerRemittanceCents = remainingCents - remainingCommissionCents
+  const scheduledOwnerRemittanceCents = scheduledPayment.amountCents - commissionCents
   const [amount, setAmount] = useState(centsToInput(remainingOwnerRemittanceCents))
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
@@ -2971,12 +2972,13 @@ function ScheduledPaymentItem({
       <div className="scheduled-payment-heading">
         <span><small>Due date</small><b>{formatDateOnly(scheduledPayment.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}</b></span>
         <span><small>Paid to date</small><b>{formatCents(paidCents)}</b></span>
+        <span><small>Remaining</small><b>{formatCents(remainingCents)}</b></span>
         <i className={`payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}>{paymentStatus}</i>
       </div>
       <div className="scheduled-payment-breakdown">
-        <span className="collect-amount"><small>Collect from borrower</small><b>{formatCents(remainingCents)}</b></span>
-        <span className="commission-amount"><small>Your commission · {rateLabel(commissionRate)}</small><b>{formatCents(remainingCommissionCents)}</b></span>
-        <span className="owner-amount"><small>Send to owner</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
+        <span className="collect-amount"><small>Collect from borrower</small><b>{formatCents(scheduledPayment.amountCents)}</b></span>
+        <span className="commission-amount"><small>Your commission · {rateLabel(commissionRate)}</small><b>{formatCents(commissionCents)}</b></span>
+        <span className="owner-amount"><small>Send to owner</small><b>{formatCents(scheduledOwnerRemittanceCents)}</b></span>
       </div>
       {installmentPayments.length > 0 && (
         <div className="payment-receipts">
@@ -2994,7 +2996,7 @@ function ScheduledPaymentItem({
       {remainingCents > 0n && (
         <form className="scheduled-payment-form" onSubmit={(event) => { void submitPayment(event) }}>
           <div className="payment-qr-actions">
-            <span>Send the “Send to owner” amount using either QR. Your commission stays yours.</span>
+            <span>Use either QR to send the owner’s share. The amount field below shows the remaining share after commission.</span>
             <button type="button" onClick={() => { void viewOwnerPaymentQr('MariBank') }}><QrCode size={13} /> View MariBank</button>
             <button type="button" onClick={() => { void viewOwnerPaymentQr('GoTyme') }}><QrCode size={13} /> View GoTyme</button>
           </div>
@@ -3507,7 +3509,7 @@ function ApplicationDialog({
                 {paymentsLoading ? <p className="documents-loading">Loading payment records…</p> : null}
                 <details className="schedule-details" open={hasDisbursementDate}>
                 <summary>Payment-by-payment breakdown · {schedule.length} installment{schedule.length === 1 ? '' : 's'} · {paymentFrequencyLabel(application.payment_frequency, application.payment_day, application.schedule_version)}</summary>
-                  <p className="payment-split-note">The amount to collect is the remaining balance. Your commission plus the amount to send to the owner equals that balance.</p>
+                  <p className="payment-split-note">The three amounts below show the full installment split and stay visible after payment. Paid to date, remaining balance, and proof show collection progress.</p>
                   <ol>{schedule.map((payment) => <ScheduledPaymentItem
                     key={payment.dueDate}
                     scheduledPayment={payment}
