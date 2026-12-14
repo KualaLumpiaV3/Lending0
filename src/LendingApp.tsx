@@ -365,6 +365,46 @@ function centsToInput(cents: bigint) {
   return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`
 }
 
+function commissionBasisForPaidCents(paidCents: bigint, scheduledCents: bigint, commissionCents: bigint) {
+  return paidCents >= scheduledCents
+    ? commissionCents
+    : (commissionCents * paidCents + scheduledCents / 2n) / scheduledCents
+}
+
+function ownerRemittanceForCollectionCents(
+  collectionCents: bigint,
+  paidCents: bigint,
+  scheduledCents: bigint,
+  commissionCents: bigint,
+) {
+  const commissionBefore = commissionBasisForPaidCents(paidCents, scheduledCents, commissionCents)
+  const commissionAfter = commissionBasisForPaidCents(paidCents + collectionCents, scheduledCents, commissionCents)
+  return collectionCents - (commissionAfter - commissionBefore)
+}
+
+function collectionCentsForOwnerRemittance(
+  ownerRemittanceCents: bigint,
+  paidCents: bigint,
+  scheduledCents: bigint,
+  commissionCents: bigint,
+) {
+  const remainingCents = scheduledCents - paidCents
+  if (ownerRemittanceCents <= 0n || remainingCents <= 0n) return null
+
+  let low = 1n
+  let high = remainingCents
+  while (low < high) {
+    const middle = (low + high) / 2n
+    const ownerAmount = ownerRemittanceForCollectionCents(middle, paidCents, scheduledCents, commissionCents)
+    if (ownerAmount < ownerRemittanceCents) low = middle + 1n
+    else high = middle
+  }
+
+  return ownerRemittanceForCollectionCents(low, paidCents, scheduledCents, commissionCents) === ownerRemittanceCents
+    ? low
+    : null
+}
+
 function pesos(value: number | string) {
   return formatCents(decimalToCents(value))
 }
@@ -2789,7 +2829,6 @@ function ScheduledPaymentItem({
   disabled: boolean
   onRecordPayment: (payment: NewScheduledPayment) => Promise<boolean>
 }) {
-  const [amount, setAmount] = useState(centsToInput(scheduledPayment.amountCents))
   const [paymentDate, setPaymentDate] = useState(localDateInputValue())
   const [reference, setReference] = useState('')
   const [proof, setProof] = useState<File | null>(null)
@@ -2799,11 +2838,10 @@ function ScheduledPaymentItem({
   const installmentPayments = paymentRecords.filter((payment) => payment.scheduled_due_date === scheduledPayment.dueDate)
   const paidCents = installmentPayments.reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
   const remainingCents = paidCents >= scheduledPayment.amountCents ? 0n : scheduledPayment.amountCents - paidCents
-  const paidCommissionBasisCents = paidCents >= scheduledPayment.amountCents
-    ? commissionCents
-    : (commissionCents * paidCents + scheduledPayment.amountCents / 2n) / scheduledPayment.amountCents
+  const paidCommissionBasisCents = commissionBasisForPaidCents(paidCents, scheduledPayment.amountCents, commissionCents)
   const remainingCommissionCents = commissionCents - paidCommissionBasisCents
   const remainingOwnerRemittanceCents = remainingCents - remainingCommissionCents
+  const [amount, setAmount] = useState(centsToInput(remainingOwnerRemittanceCents))
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
     : paidCents > 0n
@@ -2813,8 +2851,21 @@ function ScheduledPaymentItem({
         : 'Unpaid'
 
   useEffect(() => {
-    setAmount(centsToInput(remainingCents))
-  }, [remainingCents])
+    setAmount(centsToInput(remainingOwnerRemittanceCents))
+  }, [remainingOwnerRemittanceCents])
+
+  const requestedOwnerRemittanceCents = /^\d+(?:\.\d{1,2})?$/.test(amount)
+    ? decimalToCents(amount)
+    : null
+  const borrowerCollectionPreviewCents = requestedOwnerRemittanceCents !== null
+    && requestedOwnerRemittanceCents <= remainingOwnerRemittanceCents
+    ? collectionCentsForOwnerRemittance(
+      requestedOwnerRemittanceCents,
+      paidCents,
+      scheduledPayment.amountCents,
+      commissionCents,
+    )
+    : null
 
   function chooseProof(file: File | undefined) {
     setError('')
@@ -2869,15 +2920,25 @@ function ScheduledPaymentItem({
   async function submitPayment(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
-    let paymentCents: bigint
+    let ownerRemittanceCents: bigint
     try {
-      paymentCents = decimalToCents(moneyToDecimal(amount))
+      ownerRemittanceCents = decimalToCents(moneyToDecimal(amount))
     } catch (cause) {
       setError(getErrorMessage(cause, 'Enter a valid payment amount.'))
       return
     }
-    if (paymentCents <= 0n || paymentCents > remainingCents) {
-      setError(`Enter an amount greater than zero and no more than ${formatCents(remainingCents)}.`)
+    if (ownerRemittanceCents <= 0n || ownerRemittanceCents > remainingOwnerRemittanceCents) {
+      setError(`Enter an amount greater than zero and no more than ${formatCents(remainingOwnerRemittanceCents)}.`)
+      return
+    }
+    const paymentCents = collectionCentsForOwnerRemittance(
+      ownerRemittanceCents,
+      paidCents,
+      scheduledPayment.amountCents,
+      commissionCents,
+    )
+    if (paymentCents === null) {
+      setError('That owner amount does not match an exact borrower payment amount. Adjust it slightly and try again.')
       return
     }
     if (!parseDateOnly(paymentDate)) {
@@ -2909,13 +2970,13 @@ function ScheduledPaymentItem({
     <li className={`scheduled-payment-item ${paymentStatus.toLowerCase().replace(' ', '-')}`}>
       <div className="scheduled-payment-heading">
         <span><small>Due date</small><b>{formatDateOnly(scheduledPayment.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}</b></span>
-        <span><small>Collect from borrower</small><b>{formatCents(remainingCents)}</b></span>
         <span><small>Paid to date</small><b>{formatCents(paidCents)}</b></span>
         <i className={`payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}>{paymentStatus}</i>
       </div>
-      <div className="scheduled-payment-distribution">
-        <span><small>Your commission · {rateLabel(commissionRate)}</small><b>{formatCents(remainingCommissionCents)}</b></span>
-        <span><small>Send to owner</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
+      <div className="scheduled-payment-breakdown">
+        <span className="collect-amount"><small>Collect from borrower</small><b>{formatCents(remainingCents)}</b></span>
+        <span className="commission-amount"><small>Your commission · {rateLabel(commissionRate)}</small><b>{formatCents(remainingCommissionCents)}</b></span>
+        <span className="owner-amount"><small>Send to owner</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
       </div>
       {installmentPayments.length > 0 && (
         <div className="payment-receipts">
@@ -2937,7 +2998,16 @@ function ScheduledPaymentItem({
             <button type="button" onClick={() => { void viewOwnerPaymentQr('MariBank') }}><QrCode size={13} /> View MariBank</button>
             <button type="button" onClick={() => { void viewOwnerPaymentQr('GoTyme') }}><QrCode size={13} /> View GoTyme</button>
           </div>
-          <label className="field">Amount received<input required type="number" inputMode="decimal" min="0.01" max={centsToInput(remainingCents)} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+          <label className="field payment-remittance-field">Amount to send owner<input required type="number" inputMode="decimal" min="0.01" max={centsToInput(remainingOwnerRemittanceCents)} step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+          <span className="payment-amount-preview">
+            {borrowerCollectionPreviewCents !== null
+              ? `Records ${formatCents(borrowerCollectionPreviewCents)} collected from the borrower, including your commission.`
+              : requestedOwnerRemittanceCents === null
+                ? 'Enter the amount you will send to the owner.'
+                : requestedOwnerRemittanceCents > remainingOwnerRemittanceCents
+                  ? `Enter no more than ${formatCents(remainingOwnerRemittanceCents)}.`
+                  : 'Adjust the amount slightly to match the commission split.'}
+          </span>
           <label className="field">Payment date<input required type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></label>
           <label className="field payment-reference">Reference (optional)<input value={reference} maxLength={160} onChange={(event) => setReference(event.target.value)} placeholder="Transaction or receipt number" /></label>
           <label className="field payment-proof-field">Payment proof (JPG, PNG, WEBP, PDF)<input ref={proofInput} required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => chooseProof(event.target.files?.[0])} /></label>

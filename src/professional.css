@@ -405,7 +405,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .schedule-details li.scheduled-payment-item.paid { border-color: #d7e8d6; border-left-color: #68a274; background: #f1f8f0; }
 .schedule-details li.scheduled-payment-item.partially-paid { border-color: #eee2bd; border-left-color: #c49a46; background: #fcf8ec; }
 .schedule-details li.scheduled-payment-item.overdue { border-color: #efd8d3; border-left-color: #c66d5e; background: #fdf3f1; }
-.scheduled-payment-heading { display: grid; grid-template-columns: 1.1fr 1fr 1fr auto; align-items: center; gap: 12px; }
+.scheduled-payment-heading { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 12px; }
 .scheduled-payment-heading > span { display: grid; gap: 6px; }
 .scheduled-payment-heading small { color: #819083; font-size: 8px; }
 .scheduled-payment-heading b { color: #354e3c; font-size: 10px; font-weight: 700; }
@@ -415,10 +415,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .payment-status.partially-paid { background: #f7f1df; color: #92733b; }
 .payment-status.overdue { background: #faece9; color: #a4483d; }
 .schedule-details li.scheduled-payment-item.unpaid { border-color: #eed9a8; border-left-color: #d5a246; background: #fff8e9; }
-.scheduled-payment-distribution { margin-top: 10px; padding-top: 9px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; border-top: 1px solid #e8ede5; }
-.scheduled-payment-distribution > span { min-width: 0; display: grid; gap: 5px; }
-.scheduled-payment-distribution small { color: #819083; font-size: 8px; }
-.scheduled-payment-distribution b { color: #354e3c; font-size: 10px; font-weight: 700; }
+.scheduled-payment-breakdown { margin-top: 11px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.scheduled-payment-breakdown > span { min-width: 0; min-height: 57px; padding: 9px 10px; display: grid; align-content: space-between; gap: 7px; border: 1px solid #dfe8db; border-radius: 7px; }
+.scheduled-payment-breakdown small { color: #65796a; font-size: 8px; font-weight: 650; line-height: 1.3; }
+.scheduled-payment-breakdown b { color: #294d36; font-size: 14px; font-weight: 750; line-height: 1.1; white-space: nowrap; }
+.scheduled-payment-breakdown .collect-amount { border-color: #cbdcc9; background: #eef5eb; }
+.scheduled-payment-breakdown .commission-amount { border-color: #ead9a9; background: #fff8e9; }
+.scheduled-payment-breakdown .owner-amount { border-color: #b7d1b8; background: #e7f2e7; }
 .payment-receipts { display: grid; gap: 5px; margin-top: 8px; }
 .payment-receipt-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: #728075; font-size: 8px; text-align: right; }
 .payment-receipt-row small { color: #929d93; font-size: 8px; }
@@ -432,6 +435,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .payment-qr-actions > span { flex-basis: 100%; color: #728075; font-size: 8px; line-height: 1.5; }
 .payment-qr-actions button { min-height: 31px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #d6e2d4; border-radius: 5px; background: #f3f8f1; color: #42644b; font-size: 8px; font-weight: 650; cursor: pointer; }
 .payment-qr-actions button:hover { border-color: #9eb79d; background: #eaf3e8; }
+.payment-remittance-field { grid-column: 1 / -1; }
+.payment-amount-preview { grid-column: 1 / -1; margin-top: -3px; color: #607464; font-size: 8px; line-height: 1.5; }
 .scheduled-payment-form .payment-reference { grid-column: 1 / -1; }
 .payment-proof-name { grid-column: 1 / -1; overflow: hidden; color: #728075; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .scheduled-payment-form .form-error { grid-column: 1 / -1; margin: 0; }
@@ -539,6 +544,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .form-grid, .upload-grid { grid-template-columns: 1fr; gap: 14px; }
   .scheduled-payment-form { grid-template-columns: 1fr; }
   .scheduled-payment-form .payment-reference, .scheduled-payment-form .form-error, .payment-proof-name { grid-column: auto; }
+  .payment-remittance-field, .payment-amount-preview { grid-column: auto; }
   .field-wide, .review-note { grid-column: auto; }
   .upload-card { min-height: 150px; }
   .form-actions { padding-top: 22px; }
