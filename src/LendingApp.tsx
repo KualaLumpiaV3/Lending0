@@ -2882,8 +2882,8 @@ function ScheduledPaymentItem({
         <i className={`payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}>{paymentStatus}</i>
       </div>
       <div className="scheduled-payment-distribution">
-        <span><small>Staff commission on amount due · {rateLabel(commissionRate)}</small><b>{formatCents(remainingCommissionCents)}</b></span>
-        <span><small>Remit to owner from amount due</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
+        <span><small>Your commission · {rateLabel(commissionRate)}</small><b>{formatCents(remainingCommissionCents)}</b></span>
+        <span><small>Send to owner</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
       </div>
       {installmentPayments.length > 0 && (
         <div className="payment-receipts">
@@ -2999,8 +2999,9 @@ function ApplicationDialog({
     ? null
     : decimalToCents(application.principal_amount) + interestCents
   const commissionRateIsValid = isValidCommissionRate(commissionRateInput)
-  const staffCommissionCents = interestCents !== null && commissionRateIsValid
-    ? calculateCommissionCents(interestCents, commissionRateInput)
+  const paymentCommissionRate = commissionRateIsValid ? commissionRateInput : String(application.staff_commission_rate)
+  const staffCommissionCents = interestCents !== null
+    ? calculateCommissionCents(interestCents, paymentCommissionRate)
     : null
   const ownerInterestCents = staffCommissionCents === null || interestCents === null
     ? null
@@ -3008,10 +3009,7 @@ function ApplicationDialog({
   const schedule = totalReturnCents !== null && parseDateOnly(scheduleStart)
     ? createPaymentSchedule(scheduleStart, application.payment_frequency, application.payment_day, application.term_months, application.term_code, totalReturnCents, application.schedule_version)
     : []
-  const paymentCommissionRate = commissionRateIsValid ? commissionRateInput : String(application.staff_commission_rate)
-  const paymentCommissionTotalCents = interestCents === null
-    ? 0n
-    : calculateCommissionCents(interestCents, paymentCommissionRate)
+  const paymentCommissionTotalCents = staffCommissionCents ?? 0n
   const commissionByDueDate = allocateCommissionAcrossPayments(paymentCommissionTotalCents, schedule)
 
   useEffect(() => {
@@ -3349,10 +3347,35 @@ function ApplicationDialog({
                 ) : <button className="text-button" type="button" onClick={() => { setCustomInterestRate(effectiveRate); setCustomizeInterestRate(true) }}>Customize interest rate</button>}
               </div>
             )}
-            <section className="commission-split">
-              <div className="commission-split-heading"><div><h4>Interest distribution</h4><p>Staff commission is calculated from interest, not principal.</p></div></div>
+            <section className="loan-projection-card">
+              <div className="loan-projection-heading"><div><h4>Loan totals &amp; your commission</h4><p>A clear view of the borrower’s repayment and your share.</p></div></div>
+              {interestCents !== null && totalReturnCents !== null && staffCommissionCents !== null && ownerInterestCents !== null ? (
+                <>
+                  <div className="loan-projection-metrics">
+                    <div><small>Principal</small><strong>{formatCents(decimalToCents(application.principal_amount))}</strong></div>
+                    <div><small>Interest rate</small><strong>{rateLabel(projectedRate)}</strong></div>
+                    <div><small>Total loan interest</small><strong>{formatCents(interestCents)}</strong></div>
+                    <div><small>Total borrower repayment</small><strong>{formatCents(totalReturnCents)}</strong></div>
+                  </div>
+                  <div className="commission-explainer">
+                    <p className="commission-explainer-title">Your total commission</p>
+                    <div className="commission-equation">
+                      <span><b>{formatCents(interestCents)}</b><small>loan interest</small></span>
+                      <i aria-hidden="true">×</i>
+                      <span><b>{rateLabel(paymentCommissionRate)}</b><small>your rate</small></span>
+                      <i aria-hidden="true">=</i>
+                      <strong><b>{formatCents(staffCommissionCents)}</b><small>your total commission</small></strong>
+                    </div>
+                    <div className="commission-owner-share">
+                      <b>Owner’s remaining interest: {formatCents(ownerInterestCents)}</b>
+                      <span>Your rate applies to interest only; principal is not part of the commission calculation.</span>
+                    </div>
+                    <p className="calculation-note">Your total commission is shared across the scheduled payments below. Each payment shows the remaining amount to collect, your share, and what to send to the owner.</p>
+                  </div>
+                </>
+              ) : <p className="calculation-note">Enter valid loan terms to see the repayment and commission breakdown.</p>}
               <div className="commission-rate-editor">
-                <label className="field">Staff commission for this loan (%)<input
+                <label className="field">Your commission rate for this loan (%)<input
                   type="number"
                   min="0"
                   max="100"
@@ -3365,33 +3388,19 @@ function ApplicationDialog({
                   type="button"
                   disabled={updating || !commissionRateIsValid || decimalToCents(commissionRateInput) === decimalToCents(application.staff_commission_rate)}
                   onClick={() => { void onCommissionRateChange(commissionRateInput) }}
-                >{updating ? 'Saving…' : 'Save rate'}</button>
+                >{updating ? 'Saving…' : 'Save commission rate'}</button>
               </div>
-              {interestCents !== null && staffCommissionCents !== null && ownerInterestCents !== null && (
-                <div className="commission-share-grid">
-                  <div><small>Total loan interest</small><strong>{formatCents(interestCents)}</strong></div>
-                  <div><small>Staff commission · {rateLabel(commissionRateInput)}</small><strong>{formatCents(staffCommissionCents)}</strong></div>
-                  <div><small>Owner interest share</small><strong>{formatCents(ownerInterestCents)}</strong></div>
-                </div>
-              )}
+              <p className="calculation-note">This rate changes this loan only. Use the Commission tab to set the default for new applications.</p>
+              {interestCents !== null && <p className="calculation-note">Interest is flat and non-compounding on the original principal.</p>}
             </section>
-            {interestCents !== null && totalReturnCents !== null && (
-              <>
-                <div className="return-preview">
-                  <div><small>{customizeInterestRate ? 'Custom total rate' : 'Applicant’s total rate'}</small><strong>{rateLabel(projectedRate)}</strong></div>
-                  <div><small>Projected interest</small><strong>{formatCents(interestCents)}</strong></div>
-                  <div><small>Expected total repayment</small><strong>{formatCents(totalReturnCents)}</strong></div>
-                </div>
-                <p className="calculation-note">Flat, non-compounding interest on the original principal. Projected dates are estimates; the term starts when funds are disbursed. Schedule excludes fees and collections.</p>
-              </>
-            )}
             {actionError && <p className="form-error" role="alert">{actionError}</p>}
             {schedule.length > 0 ? (
               <>
                 {paymentError && <p className="form-error" role="alert">{paymentError}</p>}
                 {paymentsLoading ? <p className="documents-loading">Loading payment records…</p> : null}
                 <details className="schedule-details" open={hasDisbursementDate}>
-                <summary>{schedule.length} scheduled payment{schedule.length === 1 ? '' : 's'} · {paymentFrequencyLabel(application.payment_frequency, application.payment_day, application.schedule_version)}</summary>
+                <summary>Payment-by-payment breakdown · {schedule.length} installment{schedule.length === 1 ? '' : 's'} · {paymentFrequencyLabel(application.payment_frequency, application.payment_day, application.schedule_version)}</summary>
+                  <p className="payment-split-note">The amount to collect is the remaining balance. Your commission plus the amount to send to the owner equals that balance.</p>
                   <ol>{schedule.map((payment) => <ScheduledPaymentItem
                     key={payment.dueDate}
                     scheduledPayment={payment}
