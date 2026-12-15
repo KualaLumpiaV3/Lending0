@@ -2953,8 +2953,10 @@ function ScheduledPaymentItem({
       <div className="scheduled-payment-heading">
         <span><small>Due date</small><b>{formatDateOnly(scheduledPayment.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}</b></span>
         <span><small>Paid to date</small><b>{formatCents(paidCents)}</b></span>
-        <span><small>Remaining</small><b>{formatCents(remainingCents)}</b></span>
-        <span className={`scheduled-payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}><small>Payment status</small><b>{paymentStatus}</b></span>
+        <span className="scheduled-payment-remaining">
+          <span><small>Remaining</small><b>{formatCents(remainingCents)}</b></span>
+          <b className={`scheduled-payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}>{paymentStatus}</b>
+        </span>
       </div>
       <div className="scheduled-payment-breakdown">
         <span className="collect-amount"><small>Collect from borrower</small><b>{formatCents(scheduledPayment.amountCents)}</b></span>
