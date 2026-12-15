@@ -2518,6 +2518,10 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
               onOpen={openDetails}
               title="Recent applications"
               onViewAll={() => setView('Applications')}
+              showDueDate
+              nextDuePayments={nextDuePaymentsByLoanId}
+              dueDatesLoading={duePaymentsLoading}
+              dueDatesError={duePaymentsError}
             />
           </>
         )}
