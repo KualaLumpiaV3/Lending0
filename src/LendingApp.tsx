@@ -1497,10 +1497,10 @@ function ClientLoanStatusCard({ loan }: { loan: ClientPortalLoan }) {
                 ? 'Paid'
                 : installment.dueDate < today
                   ? 'Overdue'
-                  : installment.dueDate === today
-                    ? 'Due today'
-                    : 'Upcoming'
-              const statusClass = status === 'Paid' ? 'paid' : status === 'Overdue' ? 'overdue' : status === 'Due today' ? 'due-soon' : ''
+                  : recorded > 0n
+                    ? 'Partially paid'
+                    : 'Unpaid'
+              const statusClass = status.toLowerCase().replace(' ', '-')
               return (
                 <li key={installment.dueDate}>
                   <div><b>{formatDateOnly(installment.dueDate)}</b><span className={`client-installment-status ${statusClass}`}>{status}</span></div>
@@ -2868,10 +2868,10 @@ function ScheduledPaymentItem({
   const scheduledOwnerRemittanceCents = scheduledPayment.amountCents - commissionCents
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
-    : paidCents > 0n
-      ? 'Partially paid'
-      : scheduledPayment.dueDate < localDateInputValue()
-        ? 'Overdue'
+    : scheduledPayment.dueDate < localDateInputValue()
+      ? 'Overdue'
+      : paidCents > 0n
+        ? 'Partially paid'
         : 'Unpaid'
 
   function chooseProof(file: File | undefined) {
@@ -2954,6 +2954,7 @@ function ScheduledPaymentItem({
         <span><small>Due date</small><b>{formatDateOnly(scheduledPayment.dueDate, { day: 'numeric', month: 'short', year: 'numeric' })}</b></span>
         <span><small>Paid to date</small><b>{formatCents(paidCents)}</b></span>
         <span><small>Remaining</small><b>{formatCents(remainingCents)}</b></span>
+        <span className={`scheduled-payment-status ${paymentStatus.toLowerCase().replace(' ', '-')}`}><small>Payment status</small><b>{paymentStatus}</b></span>
       </div>
       <div className="scheduled-payment-breakdown">
         <span className="collect-amount"><small>Collect from borrower</small><b>{formatCents(scheduledPayment.amountCents)}</b></span>

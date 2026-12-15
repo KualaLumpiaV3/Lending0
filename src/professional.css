@@ -181,6 +181,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .client-schedule li > small { grid-column: 1 / -1; color: #879287; font-size: 8px; }
 .client-installment-status { padding: 3px 6px; border-radius: 10px; background: #edf3eb; color: #4a7451; font-size: 8px; font-weight: 700; }
 .client-installment-status.due-soon { background: #fff3d9; color: #8a641c; }
+.client-installment-status.unpaid, .client-installment-status.partially-paid { background: #fff3d9; color: #8a641c; }
 .client-installment-status.overdue { background: #fae9e5; color: #a4483d; }
 .client-payment-history { margin-top: 13px; border: 1px solid #e8ede5; border-radius: 6px; color: #405447; font-size: 9px; }
 .client-payment-history summary { padding: 10px; cursor: pointer; font-weight: 700; }
@@ -404,6 +405,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .scheduled-payment-heading > span { display: grid; gap: 6px; }
 .scheduled-payment-heading small { color: #819083; font-size: 8px; }
 .scheduled-payment-heading b { color: #354e3c; font-size: 10px; font-weight: 700; }
+.scheduled-payment-status { justify-items: end; text-align: right; }
+.scheduled-payment-status b { padding: 4px 8px; border-radius: 12px; background: #edf3eb; color: #4a7451; font-size: 8px; }
+.scheduled-payment-status.unpaid b, .scheduled-payment-status.partially-paid b { background: #fff3d9; color: #8a641c; }
+.scheduled-payment-status.overdue b { background: #fae9e5; color: #a4483d; }
 .schedule-details li.scheduled-payment-item.unpaid { border-color: #eed9a8; border-left-color: #d5a246; background: #fff8e9; }
 .scheduled-payment-breakdown { margin-top: 11px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .scheduled-payment-breakdown > span { min-width: 0; min-height: 57px; padding: 9px 10px; display: grid; align-content: space-between; gap: 7px; border: 1px solid #dfe8db; border-radius: 7px; }
