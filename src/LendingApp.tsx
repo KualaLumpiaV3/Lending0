@@ -160,6 +160,8 @@ type ClientPortalLoan = {
 type NewScheduledPayment = {
   dueDate: string
   amount: string
+  paymentDate: string
+  scheduledAmountCents: bigint
   proof: File
 }
 
@@ -2242,6 +2244,17 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
       setPaymentError('The remaining installment amount must be greater than zero.')
       return false
     }
+    if (!parseDateOnly(input.paymentDate)) {
+      setPaymentError('Enter a valid payment date.')
+      return false
+    }
+    const paidCents = payments
+      .filter((payment) => payment.scheduled_due_date === input.dueDate)
+      .reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
+    if (decimalToCents(paymentAmount) > input.scheduledAmountCents - paidCents) {
+      setPaymentError('The payment amount cannot be more than the remaining balance.')
+      return false
+    }
     if (!allowedPaymentProofTypes.includes(input.proof.type) || input.proof.size > maxFileSize) {
       setPaymentError('Choose a JPG, PNG, WEBP, or PDF proof smaller than 10 MB.')
       return false
@@ -2265,8 +2278,8 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
       if (upload.error) throw upload.error
       uploaded = true
 
-      const paymentDate = localDateInputValue()
-      if (!parseDateOnly(paymentDate)) throw new Error('Unable to determine today’s payment date.')
+      const paymentDate = input.paymentDate
+      if (!parseDateOnly(paymentDate)) throw new Error('Unable to determine the payment date.')
       const result = await supabase.from('payments')
         .insert({
           loan_id: selected.id,
@@ -2863,12 +2876,22 @@ function ScheduledPaymentItem({
   onRecordPayment: (payment: NewScheduledPayment) => Promise<boolean>
 }) {
   const [proof, setProof] = useState<File | null>(null)
+  const [amount, setAmount] = useState(centsToInput(
+    scheduledPayment.amountCents - paymentRecords
+      .filter((payment) => payment.scheduled_due_date === scheduledPayment.dueDate)
+      .reduce((total, payment) => total + decimalToCents(payment.amount), 0n),
+  ))
+  const [paymentDate, setPaymentDate] = useState(localDateInputValue())
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const proofInput = useRef<HTMLInputElement>(null)
   const installmentPayments = paymentRecords.filter((payment) => payment.scheduled_due_date === scheduledPayment.dueDate)
   const paidCents = installmentPayments.reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
   const remainingCents = paidCents >= scheduledPayment.amountCents ? 0n : scheduledPayment.amountCents - paidCents
+
+  useEffect(() => {
+    setAmount(centsToInput(remainingCents))
+  }, [remainingCents])
   const scheduledOwnerRemittanceCents = scheduledPayment.amountCents - commissionCents
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
@@ -2940,7 +2963,9 @@ function ScheduledPaymentItem({
     try {
       const saved = await onRecordPayment({
         dueDate: scheduledPayment.dueDate,
-        amount: centsToInput(remainingCents),
+        amount,
+        paymentDate,
+        scheduledAmountCents: scheduledPayment.amountCents,
         proof,
       })
       if (saved) {
@@ -2971,6 +2996,10 @@ function ScheduledPaymentItem({
         <div className="payment-receipts">
           {installmentPayments.map((payment) => (
             <div className="payment-receipt-row" key={payment.id}>
+              <span className="payment-receipt-detail">
+                <b>{pesos(payment.amount)}</b>
+                <small>{formatDateOnly(payment.payment_date.slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+              </span>
               {proofLinks[payment.id]
                 ? <a href={proofLinks[payment.id]} target="_blank" rel="noreferrer"><FileCheck2 size={13} /> View payment proof</a>
                 : <small>{payment.proof_path ? 'Proof link unavailable' : 'No proof attached'}</small>}
@@ -2984,6 +3013,10 @@ function ScheduledPaymentItem({
             <span>Use either QR to send the owner’s share after commission.</span>
             <button type="button" onClick={() => { void viewOwnerPaymentQr('MariBank') }}><QrCode size={13} /> View MariBank</button>
             <button type="button" onClick={() => { void viewOwnerPaymentQr('GoTyme') }}><QrCode size={13} /> View GoTyme</button>
+          </div>
+          <div className="payment-entry-grid">
+            <label className="field">Actual payment amount<div className="amount-input"><span>₱</span><input required inputMode="decimal" type="number" min="0.01" max={centsToInput(remainingCents)} step="0.01" value={amount} onChange={(event) => { setAmount(event.target.value); setError('') }} /></div></label>
+            <label className="field">Payment date<input required type="date" value={paymentDate} onChange={(event) => { setPaymentDate(event.target.value); setError('') }} /></label>
           </div>
           <label className="field payment-proof-field">Payment proof (JPG, PNG, WEBP, PDF)<input ref={proofInput} required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => chooseProof(event.target.files?.[0])} /></label>
           {proof && <span className="payment-proof-name">{proof.name}</span>}

@@ -423,10 +423,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .scheduled-payment-breakdown .owner-amount b { color: #70511a; }
 .payment-receipts { display: grid; gap: 5px; margin-top: 8px; }
 .payment-receipt-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: #728075; font-size: 8px; text-align: right; }
+.payment-receipt-detail { display: inline-flex; align-items: baseline; gap: 6px; }
+.payment-receipt-detail b { color: #42644b; font-size: 9px; }
 .payment-receipt-row small { color: #929d93; font-size: 8px; }
 .payment-receipt-row a { display: inline-flex; align-items: center; gap: 4px; color: #52785b; font-weight: 600; text-decoration: none; }
 .payment-receipt-row a:hover { color: var(--green-dark); text-decoration: underline; }
 .scheduled-payment-form { margin-top: 9px; padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; border: 1px solid #edf0ea; border-radius: 6px; background: #fbfcfa; }
+.payment-entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.payment-entry-grid .amount-input { height: 34px; }
 .scheduled-payment-form .field { gap: 5px; font-size: 8px; }
 .scheduled-payment-form .field input { height: 34px; padding-inline: 8px; font-size: 9px; }
 .scheduled-payment-form .payment-proof-field input { height: auto; min-height: 34px; padding: 7px; }
@@ -612,6 +616,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .approval-terms .approval-proof-field { grid-column: auto; }
   .payout-details-grid { grid-template-columns: 1fr; }
   .scheduled-payment-heading { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px; }
+  .payment-entry-grid { grid-template-columns: 1fr; }
   .due-reminders { padding: 12px; }
   .due-reminders li button { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
   .due-reminders li i { grid-column: 2; grid-row: 2; }
