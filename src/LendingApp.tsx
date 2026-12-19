@@ -162,6 +162,7 @@ type NewScheduledPayment = {
   amount: string
   paymentDate: string
   scheduledAmountCents: bigint
+  scheduledPayments: ScheduledPayment[]
   proof: File
 }
 
@@ -2248,11 +2249,20 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
       setPaymentError('Enter a valid payment date.')
       return false
     }
-    const paidCents = payments
-      .filter((payment) => payment.scheduled_due_date === input.dueDate)
-      .reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
-    if (decimalToCents(paymentAmount) > input.scheduledAmountCents - paidCents) {
-      setPaymentError('The payment amount cannot be more than the remaining balance.')
+    const paidByDueDate = new Map<string, bigint>()
+    payments.forEach((payment) => {
+      if (!payment.scheduled_due_date) return
+      paidByDueDate.set(
+        payment.scheduled_due_date,
+        (paidByDueDate.get(payment.scheduled_due_date) ?? 0n) + decimalToCents(payment.amount),
+      )
+    })
+    const remainingLoanCents = input.scheduledPayments.reduce((total, scheduled) => {
+      const paidCents = paidByDueDate.get(scheduled.dueDate) ?? 0n
+      return total + (paidCents >= scheduled.amountCents ? 0n : scheduled.amountCents - paidCents)
+    }, 0n)
+    if (decimalToCents(paymentAmount) > remainingLoanCents) {
+      setPaymentError('The payment amount cannot be more than the total remaining loan balance.')
       return false
     }
     if (!allowedPaymentProofTypes.includes(input.proof.type) || input.proof.size > maxFileSize) {
@@ -2270,7 +2280,7 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
     const proofPath = `${selected.id}/${paymentId}.${extensionForType[input.proof.type]}`
     let uploaded = false
     let inserted = false
-    let newPayment: PaymentRecord
+    let newPayments: PaymentRecord[] = []
     setPaymentError('')
 
     try {
@@ -2280,20 +2290,38 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
 
       const paymentDate = input.paymentDate
       if (!parseDateOnly(paymentDate)) throw new Error('Unable to determine the payment date.')
-      const result = await supabase.from('payments')
-        .insert({
+      let allocationRemainingCents = decimalToCents(paymentAmount)
+      const paymentRows: {
+        loan_id: string
+        amount: string
+        payment_date: string
+        scheduled_due_date: string
+        reference: null
+        proof_path: string
+        recorded_by: string
+      }[] = []
+      for (const scheduled of [...input.scheduledPayments].sort((left, right) => left.dueDate.localeCompare(right.dueDate))) {
+        if (allocationRemainingCents <= 0n) break
+        const paidCents = paidByDueDate.get(scheduled.dueDate) ?? 0n
+        const remainingCents = paidCents >= scheduled.amountCents ? 0n : scheduled.amountCents - paidCents
+        if (remainingCents <= 0n) continue
+        const allocatedCents = allocationRemainingCents >= remainingCents ? remainingCents : allocationRemainingCents
+        paymentRows.push({
           loan_id: selected.id,
-          amount: paymentAmount,
+          amount: centsToInput(allocatedCents),
           payment_date: `${paymentDate}T12:00:00.000Z`,
-          scheduled_due_date: input.dueDate,
+          scheduled_due_date: scheduled.dueDate,
           reference: null,
           proof_path: proofPath,
           recorded_by: session.user.id,
         })
+        allocationRemainingCents -= allocatedCents
+      }
+      const result = await supabase.from('payments')
+        .insert(paymentRows)
         .select('id, loan_id, amount, payment_date, scheduled_due_date, reference, proof_path, recorded_by, created_at')
-        .single()
       if (result.error) throw result.error
-      newPayment = result.data as PaymentRecord
+      newPayments = (result.data ?? []) as PaymentRecord[]
       inserted = true
     } catch (cause) {
       let message = getErrorMessage(cause, 'Unable to record the payment.')
@@ -2305,12 +2333,16 @@ function AdminDashboard({ session, onSignOut }: { session: Session; onSignOut: (
       return false
     }
 
-    setPayments((current) => [newPayment, ...current])
+    setPayments((current) => [...newPayments, ...current])
     try {
       const signedProof = await supabase.storage.from('loan-payment-proofs').createSignedUrl(proofPath, 600)
       if (signedProof.error) setPaymentError(`Payment recorded, but its proof link could not be created: ${signedProof.error.message}`)
       else if (signedProof.data?.signedUrl) {
-        setPaymentProofLinks((current) => ({ ...current, [newPayment.id]: signedProof.data.signedUrl }))
+        setPaymentProofLinks((current) => {
+          const next = { ...current }
+          newPayments.forEach((payment) => { next[payment.id] = signedProof.data.signedUrl })
+          return next
+        })
       }
     } catch (cause) {
       setPaymentError(`Payment recorded, but its proof link could not be created: ${getErrorMessage(cause, 'Unknown storage error.')}`)
@@ -2860,6 +2892,7 @@ function PaymentHistoryTable({
 
 function ScheduledPaymentItem({
   scheduledPayment,
+  scheduledPayments,
   commissionRate,
   commissionCents,
   paymentRecords,
@@ -2868,6 +2901,7 @@ function ScheduledPaymentItem({
   onRecordPayment,
 }: {
   scheduledPayment: ScheduledPayment
+  scheduledPayments: ScheduledPayment[]
   commissionRate: number | string
   commissionCents: bigint
   paymentRecords: PaymentRecord[]
@@ -2888,14 +2922,20 @@ function ScheduledPaymentItem({
   const installmentPayments = paymentRecords.filter((payment) => payment.scheduled_due_date === scheduledPayment.dueDate)
   const paidCents = installmentPayments.reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
   const remainingCents = paidCents >= scheduledPayment.amountCents ? 0n : scheduledPayment.amountCents - paidCents
+  const remainingLoanCents = scheduledPayments.reduce((total, scheduled) => {
+    const scheduledPaidCents = paymentRecords
+      .filter((payment) => payment.scheduled_due_date === scheduled.dueDate)
+      .reduce((sum, payment) => sum + decimalToCents(payment.amount), 0n)
+    return total + (scheduledPaidCents >= scheduled.amountCents ? 0n : scheduled.amountCents - scheduledPaidCents)
+  }, 0n)
   const scheduledOwnerRemittanceCents = scheduledPayment.amountCents - commissionCents
   const paidOwnerRemittanceCents = paidCents >= scheduledOwnerRemittanceCents
     ? scheduledOwnerRemittanceCents
     : paidCents
   const remainingOwnerRemittanceCents = scheduledOwnerRemittanceCents - paidOwnerRemittanceCents
   useEffect(() => {
-    setAmount(centsToInput(remainingCents))
-  }, [remainingCents])
+    setAmount(centsToInput(remainingLoanCents))
+  }, [remainingLoanCents])
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
     : scheduledPayment.dueDate < localDateInputValue()
@@ -2969,6 +3009,7 @@ function ScheduledPaymentItem({
         amount,
         paymentDate,
         scheduledAmountCents: scheduledPayment.amountCents,
+        scheduledPayments,
         proof,
       })
       if (saved) {
@@ -3020,7 +3061,7 @@ function ScheduledPaymentItem({
             <button type="button" onClick={() => { void viewOwnerPaymentQr('GoTyme') }}><QrCode size={13} /> View GoTyme</button>
           </div>
           <div className="payment-entry-grid">
-            <label className="field">Actual payment amount<div className="payment-amount-input"><span aria-hidden="true">₱</span><input required inputMode="decimal" type="number" min="0.01" max={centsToInput(remainingCents)} step="0.01" value={amount} onChange={(event) => { setAmount(event.target.value); setError('') }} /></div></label>
+            <label className="field">Actual payment amount<div className="payment-amount-input"><span aria-hidden="true">₱</span><input required inputMode="decimal" type="number" min="0.01" max={centsToInput(remainingLoanCents)} step="0.01" value={amount} onChange={(event) => { setAmount(event.target.value); setError('') }} /></div></label>
             <label className="field">Payment date<input required type="date" value={paymentDate} onChange={(event) => { setPaymentDate(event.target.value); setError('') }} /></label>
           </div>
           <label className="field payment-proof-field">Payment proof (JPG, PNG, WEBP, PDF)<input ref={proofInput} required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => chooseProof(event.target.files?.[0])} /></label>
@@ -3501,6 +3542,7 @@ function ApplicationDialog({
                   <ol>{schedule.map((payment) => <ScheduledPaymentItem
                     key={payment.dueDate}
                     scheduledPayment={payment}
+                    scheduledPayments={schedule}
                     commissionRate={paymentCommissionRate}
                     commissionCents={commissionByDueDate.get(payment.dueDate) ?? 0n}
                     paymentRecords={payments}
