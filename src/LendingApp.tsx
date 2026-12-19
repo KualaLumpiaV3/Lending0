@@ -2888,11 +2888,14 @@ function ScheduledPaymentItem({
   const installmentPayments = paymentRecords.filter((payment) => payment.scheduled_due_date === scheduledPayment.dueDate)
   const paidCents = installmentPayments.reduce((total, payment) => total + decimalToCents(payment.amount), 0n)
   const remainingCents = paidCents >= scheduledPayment.amountCents ? 0n : scheduledPayment.amountCents - paidCents
-
+  const scheduledOwnerRemittanceCents = scheduledPayment.amountCents - commissionCents
+  const paidOwnerRemittanceCents = paidCents >= scheduledOwnerRemittanceCents
+    ? scheduledOwnerRemittanceCents
+    : paidCents
+  const remainingOwnerRemittanceCents = scheduledOwnerRemittanceCents - paidOwnerRemittanceCents
   useEffect(() => {
     setAmount(centsToInput(remainingCents))
   }, [remainingCents])
-  const scheduledOwnerRemittanceCents = scheduledPayment.amountCents - commissionCents
   const paymentStatus = remainingCents === 0n
     ? 'Paid'
     : scheduledPayment.dueDate < localDateInputValue()
@@ -2990,7 +2993,9 @@ function ScheduledPaymentItem({
       <div className="scheduled-payment-breakdown">
         <span className="collect-amount"><small>Collect from borrower</small><b>{formatCents(scheduledPayment.amountCents)}</b></span>
         <span className="commission-amount"><small>Your commission · {rateLabel(commissionRate)}</small><b>{formatCents(commissionCents)}</b></span>
-        <span className="owner-amount"><small>Send to owner</small><b>{formatCents(scheduledOwnerRemittanceCents)}</b></span>
+        <span className="owner-amount"><small>Total send to owner</small><b>{formatCents(scheduledOwnerRemittanceCents)}</b></span>
+        <span className="owner-paid-amount"><small>Sent to owner</small><b>{formatCents(paidOwnerRemittanceCents)}</b></span>
+        <span className="owner-remaining-amount"><small>Remaining to send to owner</small><b>{formatCents(remainingOwnerRemittanceCents)}</b></span>
       </div>
       {installmentPayments.length > 0 && (
         <div className="payment-receipts">

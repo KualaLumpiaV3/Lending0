@@ -411,7 +411,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .scheduled-payment-heading b.scheduled-payment-status.unpaid, .scheduled-payment-heading b.scheduled-payment-status.partially-paid { background: #fff3d9; color: #8a641c; }
 .scheduled-payment-heading b.scheduled-payment-status.overdue { background: #fae9e5; color: #a4483d; }
 .schedule-details li.scheduled-payment-item.unpaid { border-color: #eed9a8; border-left-color: #d5a246; background: #fff8e9; }
-.scheduled-payment-breakdown { margin-top: 11px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.scheduled-payment-breakdown { margin-top: 11px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .scheduled-payment-breakdown > span { min-width: 0; min-height: 57px; padding: 9px 10px; display: grid; align-content: space-between; gap: 7px; border: 1px solid #dfe8db; border-radius: 7px; }
 .scheduled-payment-breakdown small { color: #65796a; font-size: 8px; font-weight: 650; line-height: 1.3; }
 .scheduled-payment-breakdown b { color: #294d36; font-size: 14px; font-weight: 750; line-height: 1.1; white-space: nowrap; }
@@ -421,6 +421,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .scheduled-payment-breakdown .collect-amount b,
 .scheduled-payment-breakdown .commission-amount b,
 .scheduled-payment-breakdown .owner-amount b { color: #70511a; }
+.owner-paid-amount,
+.owner-remaining-amount { border-color: #d8e5d7 !important; background: #f1f6ef !important; }
+.scheduled-payment-breakdown .owner-paid-amount b,
+.scheduled-payment-breakdown .owner-remaining-amount b { color: #42644b; }
 .payment-receipts { display: grid; gap: 5px; margin-top: 8px; }
 .payment-receipt-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: #728075; font-size: 8px; text-align: right; }
 .payment-receipt-detail { display: inline-flex; align-items: baseline; gap: 6px; }
@@ -646,6 +650,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .approval-terms .approval-proof-field { grid-column: auto; }
   .payout-details-grid { grid-template-columns: 1fr; }
   .scheduled-payment-heading { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px; }
+  .scheduled-payment-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .payment-entry-grid { grid-template-columns: 1fr; }
   .due-reminders { padding: 12px; }
   .due-reminders li button { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
