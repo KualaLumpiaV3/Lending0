@@ -3015,7 +3015,7 @@ function ScheduledPaymentItem({
             <button type="button" onClick={() => { void viewOwnerPaymentQr('GoTyme') }}><QrCode size={13} /> View GoTyme</button>
           </div>
           <div className="payment-entry-grid">
-            <label className="field">Actual payment amount<div className="amount-input"><span>₱</span><input required inputMode="decimal" type="number" min="0.01" max={centsToInput(remainingCents)} step="0.01" value={amount} onChange={(event) => { setAmount(event.target.value); setError('') }} /></div></label>
+            <label className="field">Actual payment amount<div className="payment-amount-input"><span aria-hidden="true">₱</span><input required inputMode="decimal" type="number" min="0.01" max={centsToInput(remainingCents)} step="0.01" value={amount} onChange={(event) => { setAmount(event.target.value); setError('') }} /></div></label>
             <label className="field">Payment date<input required type="date" value={paymentDate} onChange={(event) => { setPaymentDate(event.target.value); setError('') }} /></label>
           </div>
           <label className="field payment-proof-field">Payment proof (JPG, PNG, WEBP, PDF)<input ref={proofInput} required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => chooseProof(event.target.files?.[0])} /></label>

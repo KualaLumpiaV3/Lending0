@@ -430,19 +430,35 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .payment-receipt-row a:hover { color: var(--green-dark); text-decoration: underline; }
 .scheduled-payment-form { margin-top: 9px; padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; border: 1px solid #edf0ea; border-radius: 6px; background: #fbfcfa; }
 .payment-entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.payment-entry-grid .amount-input { height: 34px; }
-.payment-entry-grid .amount-input > span {
-  top: 50%;
-  left: 9px;
-  transform: translateY(-50%);
-  line-height: 1;
-  pointer-events: none;
-  z-index: 1;
-  font-size: 9px;
+.payment-entry-grid .payment-amount-input {
+  height: 34px;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid #dce2d9;
+  border-radius: 7px;
+  background: #fff;
 }
-.payment-entry-grid .amount-input input {
+.payment-entry-grid .payment-amount-input > span {
+  width: 28px;
+  flex: 0 0 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #edf0ea;
+  color: #7c897f;
+  background: #f8faf6;
+  font-size: 9px;
+  font-weight: 600;
+}
+.payment-entry-grid .payment-amount-input input {
+  min-width: 0;
+  height: 32px;
+  flex: 1;
   box-sizing: border-box;
-  padding-left: 25px;
+  border: 0;
+  border-radius: 0;
+  padding: 0 9px;
   font-size: 9px;
 }
 .scheduled-payment-form .field { gap: 5px; font-size: 8px; }
